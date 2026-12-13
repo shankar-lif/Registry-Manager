@@ -1,0 +1,230 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidStatus(status) {
+      return status in [
+        'DRAFT',
+        'DOCUMENTS_PENDING',
+        'UNDER_VERIFICATION',
+        'REWORK_REQUIRED',
+        'READY_FOR_REGISTRY',
+        'APPOINTMENT_SCHEDULED',
+        'REGISTRY_COMPLETED',
+        'FINAL_DEED_UPLOADED',
+        'DELIVERED',
+        'CLOSED',
+        'CANCELLED'
+      ];
+    }
+
+    function isTerminalStatus(status) {
+      return status == 'CLOSED' || status == 'CANCELLED';
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidOwnerProfile(data, userId) {
+      return data.userId == userId &&
+        data.role == 'owner' &&
+        data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 120 &&
+        data.proprietorName is string && data.proprietorName.size() >= 1 && data.proprietorName.size() <= 100 &&
+        data.languageCode in ['en', 'hi'] &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('officeAddress' in data) || (data.officeAddress is string && data.officeAddress.size() <= 300)) &&
+        (!('licenseNumber' in data) || (data.licenseNumber is string && data.licenseNumber.size() <= 80)) &&
+        (!('letterheadTitle' in data) || (data.letterheadTitle is string && data.letterheadTitle.size() <= 160)) &&
+        (!('letterheadSubtitle' in data) || (data.letterheadSubtitle is string && data.letterheadSubtitle.size() <= 260)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRegistryApplication(data, userId) {
+      return data.userId == userId &&
+        data.applicationNumber is string && data.applicationNumber.size() >= 3 && data.applicationNumber.size() <= 40 &&
+        isValidStatus(data.status) &&
+        data.archived is bool &&
+        data.deedType is string && data.deedType.size() >= 1 && data.deedType.size() <= 80 &&
+        data.applicantName is string && data.applicantName.size() >= 1 && data.applicantName.size() <= 120 &&
+        data.district is string && data.district.size() <= 80 &&
+        (!('applicantPhone' in data) || (data.applicantPhone is string && data.applicantPhone.size() <= 30)) &&
+        (!('mauza' in data) || (data.mauza is string && data.mauza.size() <= 100)) &&
+        (!('appointmentDate' in data) || (data.appointmentDate is string && data.appointmentDate.size() <= 20)) &&
+        (!('appointmentTime' in data) || (data.appointmentTime is string && data.appointmentTime.size() <= 20)) &&
+        (!('registryOfficeName' in data) || (data.registryOfficeName is string && data.registryOfficeName.size() <= 120)) &&
+        (!('applicantDetails' in data) || (data.applicantDetails is map && data.applicantDetails.size() <= 10)) &&
+        (!('landDetails' in data) || (data.landDetails is map && data.landDetails.size() <= 20)) &&
+        (!('valuationDetails' in data) || (data.valuationDetails is map && data.valuationDetails.size() <= 16)) &&
+        (!('buyers' in data) || (data.buyers is list && data.buyers.size() <= 15 && (data.buyers.size() == 0 || data.buyers[0] is map))) &&
+        (!('sellers' in data) || (data.sellers is list && data.sellers.size() <= 15 && (data.sellers.size() == 0 || data.sellers[0] is map))) &&
+        (!('witnesses' in data) || (data.witnesses is list && data.witnesses.size() <= 6 && (data.witnesses.size() == 0 || data.witnesses[0] is map))) &&
+        (!('documentChecklist' in data) || (data.documentChecklist is list && data.documentChecklist.size() <= 25 && (data.documentChecklist.size() == 0 || data.documentChecklist[0] is map))) &&
+        (!('statusHistory' in data) || (data.statusHistory is list && data.statusHistory.size() <= 50 && (data.statusHistory.size() == 0 || data.statusHistory[0] is map))) &&
+        (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 1000)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRegistryDocument(data, userId) {
+      return data.userId == userId &&
+        data.applicationId is string && isValidId(data.applicationId) &&
+        data.applicationNumber is string && data.applicationNumber.size() >= 3 && data.applicationNumber.size() <= 40 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+        data.mimeType in ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'] &&
+        data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 104857600 &&
+        data.verified is bool &&
+        data.hasGps is bool &&
+        (!('localFilePath' in data) || (data.localFilePath is string && data.localFilePath.size() <= 400)) &&
+        (!('cloudStoragePath' in data) || (data.cloudStoragePath is string && data.cloudStoragePath.size() <= 400)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+        (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+        (!('accuracyMeters' in data) || (data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 100000)) &&
+        (!('capturedAtMillis' in data) || (data.capturedAtMillis is int && data.capturedAtMillis >= 0)) &&
+        (!('locationLabel' in data) || (data.locationLabel is string && data.locationLabel.size() <= 240)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'role', 'businessName', 'proprietorName', 'languageCode', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'role', 'businessName', 'proprietorName', 'email', 'phone',
+          'officeAddress', 'licenseNumber', 'letterheadTitle', 'letterheadSubtitle',
+          'languageCode', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidOwnerProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidOwnerProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'businessName', 'proprietorName', 'email', 'phone',
+          'officeAddress', 'licenseNumber', 'letterheadTitle', 'letterheadSubtitle',
+          'languageCode', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Subcollection: Registry Applications
+      match /applications/{applicationId} {
+        allow get: if isOwner(userId) && isValidId(applicationId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(applicationId) &&
+          incoming().keys().hasAll(['userId', 'applicationNumber', 'status', 'archived', 'deedType', 'applicantName', 'district', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'userId', 'applicationNumber', 'status', 'archived', 'deedType',
+            'applicantName', 'applicantPhone', 'district', 'mauza',
+            'appointmentDate', 'appointmentTime', 'registryOfficeName',
+            'applicantDetails', 'landDetails', 'valuationDetails',
+            'buyers', 'sellers', 'witnesses', 'documentChecklist', 'statusHistory',
+            'remarks', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidRegistryApplication(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(applicationId) &&
+          isValidRegistryApplication(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().applicationNumber == existing().applicationNumber &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Action 1: Archive/Unarchive (allowed even for terminal statuses)
+            incoming().diff(existing()).affectedKeys().hasOnly(['archived', 'updatedAt']) ||
+            // Action 2: Status update with audit history (only when not terminal)
+            (!isTerminalStatus(existing().status) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusHistory', 'remarks', 'updatedAt'])) ||
+            // Action 3: Checklist update (only when not terminal)
+            (!isTerminalStatus(existing().status) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['documentChecklist', 'updatedAt'])) ||
+            // Action 4: Full application edit (only when not terminal)
+            (!isTerminalStatus(existing().status) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'archived', 'deedType',
+                'applicantName', 'applicantPhone', 'district', 'mauza',
+                'appointmentDate', 'appointmentTime', 'registryOfficeName',
+                'applicantDetails', 'landDetails', 'valuationDetails',
+                'buyers', 'sellers', 'witnesses', 'documentChecklist', 'statusHistory',
+                'remarks', 'updatedAt'
+              ]))
+          );
+
+        allow delete: if isOwner(userId) && isValidId(applicationId);
+      }
+
+      // Subcollection: Uploaded Documents & Property Photos
+      match /documents/{documentId} {
+        allow get: if isOwner(userId) && isValidId(documentId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(documentId) &&
+          incoming().keys().hasAll([
+            'userId', 'applicationId', 'applicationNumber', 'category', 'fileName',
+            'mimeType', 'fileSizeBytes', 'verified', 'hasGps', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'applicationId', 'applicationNumber', 'category', 'fileName',
+            'mimeType', 'fileSizeBytes', 'localFilePath', 'cloudStoragePath',
+            'verified', 'notes', 'hasGps', 'latitude', 'longitude',
+            'accuracyMeters', 'capturedAtMillis', 'locationLabel',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidRegistryDocument(incoming(), userId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/applications/$(incoming().applicationId));
+
+        allow update: if isOwner(userId) &&
+          isValidId(documentId) &&
+          isValidRegistryDocument(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().applicationId == existing().applicationId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'verified', 'notes', 'cloudStoragePath', 'localFilePath', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(documentId);
+      }
+    }
+  }
+}

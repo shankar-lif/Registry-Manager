@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "OwnerProfile": {
+      "title": "Owner Profile & Business Settings",
+      "description": "Single authorized owner profile, business letterhead metadata, language preference, and future-compatible role field.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["owner"] },
+        "businessName": { "type": "string" },
+        "proprietorName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "officeAddress": { "type": "string" },
+        "licenseNumber": { "type": "string" },
+        "letterheadTitle": { "type": "string" },
+        "letterheadSubtitle": { "type": "string" },
+        "languageCode": { "type": "string", "enum": ["en", "hi"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "role", "businessName", "proprietorName", "languageCode", "createdAt", "updatedAt"]
+    },
+    "RegistryApplication": {
+      "title": "Bihar Registry Application",
+      "description": "Complete property registration application organized into clean domain sections for applicant, Bihar land records, valuation, buyers, sellers, witnesses, checklist, and status audit history.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "applicationNumber": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "DOCUMENTS_PENDING",
+            "UNDER_VERIFICATION",
+            "REWORK_REQUIRED",
+            "READY_FOR_REGISTRY",
+            "APPOINTMENT_SCHEDULED",
+            "REGISTRY_COMPLETED",
+            "FINAL_DEED_UPLOADED",
+            "DELIVERED",
+            "CLOSED",
+            "CANCELLED"
+          ]
+        },
+        "archived": { "type": "boolean" },
+        "deedType": { "type": "string" },
+        "applicantName": { "type": "string" },
+        "applicantPhone": { "type": "string" },
+        "district": { "type": "string" },
+        "mauza": { "type": "string" },
+        "appointmentDate": { "type": "string" },
+        "appointmentTime": { "type": "string" },
+        "registryOfficeName": { "type": "string" },
+        "applicantDetails": { "type": "object", "description": "Guardian name, email, Aadhaar last 4, PAN, address." },
+        "landDetails": { "type": "object", "description": "Subdivision, anchal, thana, khata, khesra, jamabandi, rakba, land category, property address, and 4 boundaries." },
+        "valuationDetails": { "type": "object", "description": "Circle rate, consideration amount, stamp duty, registration fee, payment mode/ref/date, registry office district, token number, deed writer, appointment notes." },
+        "buyers": { "type": "array" },
+        "sellers": { "type": "array" },
+        "witnesses": { "type": "array" },
+        "documentChecklist": { "type": "array" },
+        "statusHistory": { "type": "array" },
+        "remarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "applicationNumber", "status", "archived", "deedType", "applicantName", "district", "createdAt", "updatedAt"]
+    },
+    "RegistryDocument": {
+      "title": "Registry Document & Property Photo Metadata",
+      "description": "Uploaded PDF/image document or GPS-tagged property photograph linked to a registry application.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "applicationId": { "type": "string" },
+        "applicationNumber": { "type": "string" },
+        "category": { "type": "string" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "localFilePath": { "type": "string" },
+        "cloudStoragePath": { "type": "string" },
+        "verified": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "hasGps": { "type": "boolean" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "capturedAtMillis": { "type": "integer" },
+        "locationLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "applicationId", "applicationNumber", "category", "fileName", "mimeType", "fileSizeBytes", "verified", "hasGps", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/OwnerProfile" },
+      "description": "Single authorized owner profile, letterhead configuration, and language settings."
+    },
+    "/users/{userId}/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/RegistryApplication" },
+      "description": "Owner-scoped Bihar land registry applications with complete form, land details, checklist, and history."
+    },
+    "/users/{userId}/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/RegistryDocument" },
+      "description": "Owner-scoped uploaded documents (PDF/JPG/PNG) and GPS-tagged property photo metadata."
+    }
+  }
+}

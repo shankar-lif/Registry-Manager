@@ -1,0 +1,6 @@
+{
+  "name": "Registry Manager",
+  "description": "Single-owner property registry management app for Bihar land deeds, documents, GPS photos, appointments, and PDF/CSV exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
